@@ -304,6 +304,28 @@
                             <label class="form-label">Dia do mês que a empresa paga o salário</label>
                             <input type="number" class="form-control" name="dia_pagamento" min="1" max="31" value="30"
                                 required>
+                            <div class="form-text">Se for até o dia 10, consideramos que o salário é pago no mês seguinte
+                                (ex.: 5º dia útil). Saindo antes desse dia, o salário do mês anterior entra na rescisão.</div>
+                        </div>
+
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="recebe_adiantamento"
+                                id="recebe_adiantamento">
+                            <label class="form-check-label" for="recebe_adiantamento">
+                                Recebe adiantamento salarial (vale)
+                            </label>
+                        </div>
+                        <div class="row" id="adiantamento_div" style="display: none;">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Dia do mês que recebe o adiantamento</label>
+                                <input type="number" class="form-control" name="dia_adiantamento" id="dia_adiantamento"
+                                    min="1" max="31" placeholder="Ex: 15">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Valor do adiantamento (R$)</label>
+                                <input type="number" step="0.01" min="0" class="form-control" name="valor_adiantamento"
+                                    id="valor_adiantamento" placeholder="Padrão: 40% do salário">
+                            </div>
                         </div>
 
                         <div class="row">
@@ -369,6 +391,30 @@
                                 id="tem_ferias_vencidas">
                             <label class="form-check-label" for="tem_ferias_vencidas">
                                 Possui férias vencidas e não gozadas?
+                            </label>
+                        </div>
+
+                        <hr>
+                        <h5>FGTS</h5>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="fgts_movimentado"
+                                id="fgts_movimentado">
+                            <label class="form-check-label" for="fgts_movimentado">
+                                Já fez saques do FGTS deste contrato (saque-aniversário, imóvel, calamidade etc.)
+                            </label>
+                        </div>
+                        <div class="mb-3" id="saldo_fgts_div" style="display: none;">
+                            <label class="form-label">Saldo atual da conta FGTS deste contrato</label>
+                            <input type="number" step="0.01" min="0" class="form-control" name="saldo_fgts"
+                                id="saldo_fgts">
+                            <div class="form-text">Consulte no app FGTS. A multa continua sendo calculada sobre o total
+                                depositado; o saldo é usado para saber quanto ainda pode ser sacado.</div>
+                        </div>
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" name="saque_aniversario"
+                                id="saque_aniversario">
+                            <label class="form-check-label" for="saque_aniversario">
+                                Optante pelo saque-aniversário
                             </label>
                         </div>
 
@@ -737,8 +783,51 @@
                 }
             }
 
-            [dataInicioInput, dataFimInput, dataSolicitacaoInput].forEach(input => {
+            const fgtsMovimentadoInput = document.getElementById('fgts_movimentado');
+            const saldoFgtsDiv = document.getElementById('saldo_fgts_div');
+            const saldoFgtsInput = document.getElementById('saldo_fgts');
+            fgtsMovimentadoInput.addEventListener('change', () => {
+                const ativo = fgtsMovimentadoInput.checked;
+                saldoFgtsDiv.style.display = ativo ? 'block' : 'none';
+                saldoFgtsInput.required = ativo;
+                if (!ativo) saldoFgtsInput.value = '';
+            });
+
+            const recebeAdiantamentoInput = document.getElementById('recebe_adiantamento');
+            const adiantamentoDiv = document.getElementById('adiantamento_div');
+            const diaAdiantamentoInput = document.getElementById('dia_adiantamento');
+            recebeAdiantamentoInput.addEventListener('change', () => {
+                const ativo = recebeAdiantamentoInput.checked;
+                adiantamentoDiv.style.display = ativo ? 'flex' : 'none';
+                diaAdiantamentoInput.required = ativo;
+                if (!ativo) {
+                    diaAdiantamentoInput.value = '';
+                    document.getElementById('valor_adiantamento').value = '';
+                }
+            });
+
+            // Impede datas finais anteriores à data de início do contrato
+            const dataSaidaPretendidaInput = document.querySelector('input[name="data_saida_pretendida"]');
+            function validarDatasRescisao() {
+                const form = document.getElementById('form-rescisao');
+                const dados = Object.fromEntries(new FormData(form).entries());
+                const erros = validarDatasFormRescisao(dados);
+                const ehPedido = tipoRescisaoSelect.value === 'pedido_demissao';
+                // Só marca como inválido o que está visível (campo oculto inválido bloqueia o envio sem mensagem)
+                dataFimInput.setCustomValidity(!ehPedido ? (erros.data_fim || '') : '');
+                dataSolicitacaoInput.setCustomValidity(ehPedido ? (erros.data_solicitacao_demissao || '') : '');
+                dataSaidaPretendidaInput.setCustomValidity(ehPedido ? (erros.data_saida_pretendida || '') : '');
+                dataFimInput.min = dataInicioInput.value || '';
+                dataSolicitacaoInput.min = dataInicioInput.value || '';
+                dataSaidaPretendidaInput.min = dataSolicitacaoInput.value || dataInicioInput.value || '';
+            }
+            tipoRescisaoSelect.addEventListener('change', validarDatasRescisao);
+            document.querySelectorAll('input[name="cumprira_aviso"]').forEach(r => r.addEventListener('change', validarDatasRescisao));
+
+            [dataInicioInput, dataFimInput, dataSolicitacaoInput, dataSaidaPretendidaInput].forEach(input => {
                 input.addEventListener('change', toggleFeriasVencidasVisibility);
+                input.addEventListener('input', validarDatasRescisao);
+                input.addEventListener('change', validarDatasRescisao);
             });
 
             // Disparar o change para configurar o estado inicial
@@ -1020,14 +1109,21 @@
             const tipo_verba_detalhado = `Saldo Salário (R$ ${saldo_salario_valor.toFixed(2)}) + Férias (R$ ${total_ferias.toFixed(2)})`;
             const irrf_mes_detalhe = calcular_irrf(base_irrf_mes, num_dependentes, tipo_verba_detalhado);
 
+            // Salário do mês anterior pendente: competência própria, INSS/IRRF calculados separadamente
+            const salario_anterior = verbas["Salário do mês anterior"]?.valor || 0;
+            const inss_anterior_detalhe = calcular_inss(salario_anterior, "Salário mês anterior");
+            const irrf_anterior_detalhe = calcular_irrf(salario_anterior - inss_anterior_detalhe.valor, num_dependentes, "Salário mês anterior");
+
             const descontos = {};
+            if (inss_anterior_detalhe.valor > 0) descontos["(-) Desconto INSS sobre Salário do mês anterior"] = inss_anterior_detalhe;
+            if (irrf_anterior_detalhe.valor > 0) descontos["(-) Desconto IRRF sobre Salário do mês anterior"] = irrf_anterior_detalhe;
             if (inss_salario_detalhe.valor > 0) descontos["(-) Desconto INSS sobre Saldo Salário"] = inss_salario_detalhe;
             if (inss_13_detalhe.valor > 0) descontos["(-) Desconto INSS sobre 13º"] = inss_13_detalhe;
             if (irrf_mes_detalhe.valor > 0) descontos["(-) Desconto IRRF sobre Salário/Férias"] = irrf_mes_detalhe;
             if (irrf_13_detalhe.valor > 0) descontos["(-) Desconto IRRF sobre 13º"] = irrf_13_detalhe;
 
-            const total_inss = inss_salario_detalhe.valor + inss_13_detalhe.valor;
-            const total_irrf = irrf_13_detalhe.valor + irrf_mes_detalhe.valor;
+            const total_inss = inss_salario_detalhe.valor + inss_13_detalhe.valor + inss_anterior_detalhe.valor;
+            const total_irrf = irrf_13_detalhe.valor + irrf_mes_detalhe.valor + irrf_anterior_detalhe.valor;
 
             if (Object.keys(descontos).length > 0) {
                 descontos["Total de Descontos"] = { valor: total_inss + total_irrf, calculo: "Soma de todos os descontos de INSS e IRRF." };
@@ -1042,6 +1138,11 @@
             let r = {};
 
             r["Saldo de salário"] = saldo_salario(dados.salario, dados.dias_trabalhados_saldo);
+            if (dados.dias_mes_anterior_pendente > 0) {
+                const pend = saldo_salario(dados.salario, dados.dias_mes_anterior_pendente);
+                pend.calculo += `\nSalário do mês anterior ainda não pago: a saída ocorreu antes do dia de pagamento.`;
+                r["Salário do mês anterior"] = pend;
+            }
 
             if (tipo !== TipoRescisao.JUSTA_CAUSA) {
                 r["Férias vencidas"] = ferias_vencidas(dados.salario, dados.ferias_vencidas, dados.ferias_em_dobro);
@@ -1066,6 +1167,99 @@
             verbas_brutas["Total Bruto"] = { valor: total_bruto, calculo: "Soma de todas as verbas rescisórias." };
 
             return verbas_brutas;
+        }
+
+        const ALIQUOTA_FGTS = 0.08;
+
+        // FGTS na rescisão: depósito sobre as verbas rescisórias, multa e quanto pode ser sacado
+        function calcular_fgts_rescisao(dados, verbas, tipo, saldo_informado, saque_aniversario) {
+            const fmt = (v) => `R$ ${v.toFixed(2)}`;
+
+            // Incide FGTS sobre saldo de salário, 13º e aviso prévio indenizado.
+            // Não incide sobre férias indenizadas + 1/3 (OJ 195 SDI-1 TST).
+            const saldo_sal = (verbas["Saldo de salário"]?.valor || 0) + (verbas["Salário do mês anterior"]?.valor || 0);
+            const dec_terceiro = verbas["13º salário proporcional"]?.valor || 0;
+            const aviso = Math.max(0, verbas["Aviso prévio"]?.valor || 0);
+            const base_rescisao = saldo_sal + dec_terceiro + aviso;
+            const deposito_rescisao = base_rescisao * ALIQUOTA_FGTS;
+
+            // Total depositado durante o contrato (base da multa rescisória).
+            // A multa incide sobre os depósitos, mesmo que o trabalhador já tenha sacado parte deles.
+            const meses = dados.meses_depositados_fgts;
+            const meses_13_anteriores = Math.max(0, meses - dados.meses_trabalhados_13);
+            const dep_mensais = dados.salario * ALIQUOTA_FGTS * meses;
+            const dep_13 = (dados.salario / 12) * meses_13_anteriores * ALIQUOTA_FGTS;
+            const depositos_contrato = dep_mensais + dep_13;
+            const base_multa = depositos_contrato + deposito_rescisao;
+            const calculo_depositos = `Estimativa (salário constante, sem correção monetária):\n` +
+                `  - Depósitos mensais: 8% de ${fmt(dados.salario)} x ${meses} meses = ${fmt(dep_mensais)}\n` +
+                `  - 13º de anos anteriores: 8% de ${meses_13_anteriores}/12 avos de ${fmt(dados.salario)} = ${fmt(dep_13)}`;
+
+            // Saldo disponível na conta: informado (se já houve saques) ou igual aos depósitos.
+            const saldo_informado_ok = saldo_informado !== null && !isNaN(saldo_informado);
+            const saldo_anterior = saldo_informado_ok ? saldo_informado : depositos_contrato;
+            const calculo_saldo = saldo_informado_ok
+                ? `Saldo atual informado (já houve saques): ${fmt(saldo_informado)}.`
+                : `Sem saques anteriores: saldo igual ao total depositado (${fmt(depositos_contrato)}).`;
+
+            const saldo_total = saldo_anterior + deposito_rescisao;
+
+            let multa_pct = 0, saque_pct = 0, regra = "";
+            switch (tipo) {
+                case TipoRescisao.SEM_JUSTA_CAUSA:
+                    multa_pct = 0.40; saque_pct = 1.0;
+                    regra = "Demissão sem justa causa: saque de 100% do saldo + multa de 40% paga pela empresa.";
+                    break;
+                case TipoRescisao.ACORDO:
+                    multa_pct = 0.20; saque_pct = 0.80;
+                    regra = "Acordo (art. 484-A CLT): saque de 80% do saldo + multa de 20%.";
+                    break;
+                case TipoRescisao.TERMINO_CONTRATO:
+                    saque_pct = 1.0;
+                    regra = "Término de contrato de experiência: saque de 100% do saldo, sem multa.";
+                    break;
+                case TipoRescisao.PEDIDO_DEMISSAO:
+                    regra = "Pedido de demissão: sem multa e sem saque. O saldo continua na conta FGTS.";
+                    break;
+                case TipoRescisao.JUSTA_CAUSA:
+                    regra = "Justa causa: sem multa e sem saque. O saldo continua na conta FGTS.";
+                    break;
+            }
+
+            if (saque_aniversario && saque_pct > 0) {
+                saque_pct = 0;
+                regra += "\nOptante pelo saque-aniversário: o saldo fica retido; só a multa é liberada para saque.";
+            }
+
+            const multa = base_multa * multa_pct;
+            const saque_saldo = saldo_total * saque_pct;
+            const total_saque = saque_saldo + multa;
+            const retido = saldo_total - saque_saldo;
+
+            return {
+                regra,
+                itens: {
+                    "Total depositado no contrato": { valor: depositos_contrato, calculo: calculo_depositos },
+                    "Saldo atual da conta FGTS": { valor: saldo_anterior, calculo: calculo_saldo },
+                    "Depósito sobre verbas rescisórias": {
+                        valor: deposito_rescisao,
+                        calculo: `8% sobre Salários devidos (${fmt(saldo_sal)}) + 13º (${fmt(dec_terceiro)}) + Aviso indenizado (${fmt(aviso)}) = 8% de ${fmt(base_rescisao)}.\nFérias indenizadas não têm incidência de FGTS.`
+                    },
+                    [`Multa rescisória (${(multa_pct * 100).toFixed(0)}%)`]: {
+                        valor: multa,
+                        calculo: multa_pct > 0
+                            ? `${(multa_pct * 100).toFixed(0)}% sobre o total depositado no contrato (${fmt(depositos_contrato)} + depósito rescisório ${fmt(deposito_rescisao)} = ${fmt(base_multa)}).\nSaques anteriores não reduzem a base da multa. Paga pela empresa na conta FGTS.`
+                            : "Não há multa para este tipo de rescisão."
+                    },
+                    [`Saque do saldo (${(saque_pct * 100).toFixed(0)}%)`]: {
+                        valor: saque_saldo,
+                        calculo: `${(saque_pct * 100).toFixed(0)}% de (saldo atual ${fmt(saldo_anterior)} + depósito rescisório ${fmt(deposito_rescisao)}) = ${(saque_pct * 100).toFixed(0)}% de ${fmt(saldo_total)}.`
+                    },
+                },
+                saldo_total,
+                retido,
+                total_saque,
+            };
         }
 
         function sugerir_salario_pj(salario_bruto, bonus_anual, va_vr_mensal) {
@@ -1104,6 +1298,10 @@
 
             const salario_liquido = salario_bruto - inss_valor - irrf_valor;
 
+            const fgts_mensal = salario_bruto * ALIQUOTA_FGTS;
+            const fgts_anual_base = salario_bruto * 12 + salario_bruto + salario_bruto / 3;
+            const fgts_anual = fgts_anual_base * ALIQUOTA_FGTS;
+
             const sugestao_pj = sugerir_salario_pj(salario_bruto, bonus_anual, va_vr_mensal);
 
             const valor_hora_clt = salario_bruto / 220;
@@ -1116,6 +1314,18 @@
                 "Salário Líquido": {
                     valor: salario_liquido,
                     calculo: `Salário Bruto (R$ ${salario_bruto.toFixed(2)}) - INSS (R$ ${inss_valor.toFixed(2)}) - IRRF (R$ ${irrf_valor.toFixed(2)})`,
+                },
+                "FGTS Mensal": {
+                    valor: fgts_mensal,
+                    calculo: `8% de R$ ${salario_bruto.toFixed(2)} = R$ ${fgts_mensal.toFixed(2)}.\nDepositado pela empresa na conta FGTS; não é descontado do salário.`,
+                },
+                "Remuneração Mensal Total": {
+                    valor: salario_liquido + fgts_mensal,
+                    calculo: `Salário Líquido (R$ ${salario_liquido.toFixed(2)}) + FGTS (R$ ${fgts_mensal.toFixed(2)})`,
+                },
+                "FGTS Anual": {
+                    valor: fgts_anual,
+                    calculo: `8% sobre 12 salários + 13º + 1/3 de férias (R$ ${fgts_anual_base.toFixed(2)}) = R$ ${fgts_anual.toFixed(2)}`,
                 },
                 "Sugestão Salário PJ": sugestao_pj,
                 "Valores por Hora": {
@@ -1135,11 +1345,97 @@
         // HANDLERS DE SUBMIT E RENDERIZAÇÃO
         // ===================================================================================
 
+        // Retorna { campo: mensagem } para datas incoerentes (datas em formato YYYY-MM-DD comparam como string)
+        function validarDatasFormRescisao(data) {
+            const erros = {};
+            const inicio = data.data_inicio;
+            if (data.tipo_rescisao === TipoRescisao.PEDIDO_DEMISSAO) {
+                const solicitacao = data.data_solicitacao_demissao;
+                if (inicio && solicitacao && solicitacao < inicio) {
+                    erros.data_solicitacao_demissao = 'A data da solicitação não pode ser anterior à data de início do contrato.';
+                }
+                const saida = data.cumprira_aviso === 'nao' ? data.data_saida_pretendida : '';
+                if (saida && inicio && saida < inicio) {
+                    erros.data_saida_pretendida = 'A data de saída não pode ser anterior à data de início do contrato.';
+                } else if (saida && solicitacao && saida < solicitacao) {
+                    erros.data_saida_pretendida = 'A data de saída não pode ser anterior à data da solicitação.';
+                }
+            } else if (inicio && data.data_fim && data.data_fim < inicio) {
+                erros.data_fim = 'A data do último dia trabalhado não pode ser anterior à data de início do contrato.';
+            }
+            return erros;
+        }
+
+        const ultimoDiaDoMes = (ano, mes) => new Date(ano, mes + 1, 0).getDate();
+
+        // Dias trabalhados de um mês em base comercial (30 dias): mês completo conta 30
+        function diasComerciais(inicio, fim) {
+            const mesCompleto = inicio.getDate() === 1 && fim.getDate() === ultimoDiaDoMes(fim.getFullYear(), fim.getMonth());
+            if (mesCompleto) return 30;
+            return Math.min(30, fim.getDate() - inicio.getDate() + 1);
+        }
+
+        // Avos de 13º no ano da saída: conta cada mês em que trabalhou 15 dias ou mais (Lei 4.090/62, art. 1º, §2º)
+        function calcular_meses_13(data_inicio, data_fim) {
+            const ano = data_fim.getFullYear();
+            const mesInicial = data_inicio.getFullYear() === ano ? data_inicio.getMonth() : 0;
+            let meses = 0;
+            for (let mes = mesInicial; mes <= data_fim.getMonth(); mes++) {
+                const primeiro = new Date(ano, mes, 1);
+                const ultimo = new Date(ano, mes, ultimoDiaDoMes(ano, mes));
+                const ini = data_inicio > primeiro ? data_inicio : primeiro;
+                const fim = data_fim < ultimo ? data_fim : ultimo;
+                const dias = fim.getDate() - ini.getDate() + 1;
+                if (dias >= 15) meses++;
+            }
+            return meses;
+        }
+
+        // Saldo de salário = dias trabalhados no mês da saída (do dia 1, ou do início do contrato, até a saída).
+        // Se a empresa paga no mês seguinte (dia de pagamento até 10) e a saída ocorre antes desse dia,
+        // o salário do mês anterior ainda não foi pago e também entra na rescisão.
+        function calcular_periodo_saldo(data_inicio, data_fim, dia_pagamento) {
+            const primeiro_dia_mes = new Date(data_fim.getFullYear(), data_fim.getMonth(), 1);
+            const inicio_saldo = data_inicio > primeiro_dia_mes ? data_inicio : primeiro_dia_mes;
+            const dias_saldo = diasComerciais(inicio_saldo, data_fim);
+
+            let dias_mes_anterior = 0;
+            let inicio_nao_pago = inicio_saldo;
+            const paga_mes_seguinte = dia_pagamento <= 10;
+            if (paga_mes_seguinte && data_fim.getDate() < dia_pagamento && data_inicio < primeiro_dia_mes) {
+                const primeiro_dia_anterior = new Date(data_fim.getFullYear(), data_fim.getMonth() - 1, 1);
+                const ultimo_dia_anterior = new Date(data_fim.getFullYear(), data_fim.getMonth(), 0);
+                const inicio_anterior = data_inicio > primeiro_dia_anterior ? data_inicio : primeiro_dia_anterior;
+                dias_mes_anterior = diasComerciais(inicio_anterior, ultimo_dia_anterior);
+                inicio_nao_pago = inicio_anterior;
+            }
+            return { dias_saldo, dias_mes_anterior, inicio_nao_pago };
+        }
+
+        // Datas de adiantamento recebidas dentro do período ainda não quitado (inicio_nao_pago..data_fim)
+        function datasAdiantamentoNoPeriodo(dia_adiantamento, inicio_nao_pago, data_fim) {
+            const datas = [];
+            let ano = inicio_nao_pago.getFullYear(), mes = inicio_nao_pago.getMonth();
+            while (new Date(ano, mes, 1) <= data_fim) {
+                const d = new Date(ano, mes, Math.min(dia_adiantamento, ultimoDiaDoMes(ano, mes)));
+                if (d >= inicio_nao_pago && d <= data_fim) datas.push(d);
+                mes++;
+                if (mes > 11) { mes = 0; ano++; }
+            }
+            return datas;
+        }
+
         function handleRescisaoSubmit(event) {
             event.preventDefault();
             const form = event.target;
             const formData = new FormData(form);
             const data = Object.fromEntries(formData.entries());
+
+            const errosDatas = Object.values(validarDatasFormRescisao(data));
+            if (errosDatas.length > 0) {
+                alert(errosDatas.join('\n'));
+                return;
+            }
 
             const tipo = data.tipo_rescisao;
             const data_inicio = parseDate(data.data_inicio);
@@ -1174,24 +1470,9 @@
             }
 
             const dia_pagamento = parseInt(data.dia_pagamento);
-            let data_inicio_saldo;
-            if (data_fim.getDate() >= dia_pagamento) {
-                data_inicio_saldo = new Date(data_fim.getFullYear(), data_fim.getMonth(), dia_pagamento);
-            } else {
-                data_inicio_saldo = new Date(data_fim.getFullYear(), data_fim.getMonth() - 1, dia_pagamento);
-            }
-            const dias_trabalhados_saldo = diffInDays(data_inicio_saldo, data_fim) + 1;
+            const periodo = calcular_periodo_saldo(data_inicio, data_fim, dia_pagamento);
 
-            let meses_para_13 = data_fim.getMonth() + 1;
-            if (data_fim.getDate() < 15) {
-                meses_para_13 -= 1;
-            }
-            if (data_inicio.getFullYear() === data_fim.getFullYear()) {
-                meses_para_13 -= data_inicio.getMonth();
-                if (data_inicio.getDate() > 15) {
-                    meses_para_13 -= 1;
-                }
-            }
+            const meses_para_13 = calcular_meses_13(data_inicio, data_fim);
 
             const meses_trabalhados_ferias = diffInMonths(data_inicio, data_fim) + (data_fim.getDate() >= data_inicio.getDate() ? 1 : 0);
 
@@ -1199,29 +1480,55 @@
                 salario: parseFloat(data.salario),
                 meses_trabalhados_ferias: meses_trabalhados_ferias,
                 meses_trabalhados_13: Math.max(0, meses_para_13),
-                dias_trabalhados_saldo: dias_trabalhados_saldo,
+                dias_trabalhados_saldo: periodo.dias_saldo,
+                dias_mes_anterior_pendente: periodo.dias_mes_anterior,
                 dias_aviso_devido: dias_aviso_devido,
                 dias_aviso_cumprido: dias_aviso_cumprido,
                 ferias_vencidas: data.tem_ferias_vencidas ? 1 : 0,
                 ferias_em_dobro: false, // Simplificado, pode ser adicionado no form
+                // Mês anterior pendente ainda não teve FGTS depositado: entra no depósito rescisório
+                meses_depositados_fgts: Math.max(0, diffInMonths(data_inicio, data_fim) - (periodo.dias_mes_anterior > 0 ? 1 : 0)),
             };
 
             const verbas = calcular_rescisao(dadosEmpregado, tipo);
+            const saldo_fgts_informado = data.saldo_fgts !== undefined && data.saldo_fgts !== '' ? parseFloat(data.saldo_fgts) : null;
+            const fgts = calcular_fgts_rescisao(dadosEmpregado, verbas, tipo, saldo_fgts_informado, !!data.saque_aniversario);
             const impostos = calcular_impostos_rescisao(verbas, 0); // Num dependentes simplificado para 0
 
             const resultado = { ...verbas, ...impostos };
+
+            // Adiantamento salarial já recebido no período corrente é descontado do saldo
+            let desconto_adiantamento = 0;
+            if (data.recebe_adiantamento && data.dia_adiantamento) {
+                const dia_adiantamento = parseInt(data.dia_adiantamento);
+                const valor_informado = data.valor_adiantamento !== undefined && data.valor_adiantamento !== '';
+                const valor_adiantamento = valor_informado ? parseFloat(data.valor_adiantamento) : dadosEmpregado.salario * 0.40;
+                const datas = datasAdiantamentoNoPeriodo(dia_adiantamento, periodo.inicio_nao_pago, data_fim);
+                if (datas.length > 0 && valor_adiantamento > 0) {
+                    desconto_adiantamento = valor_adiantamento * datas.length;
+                    const datasStr = datas.map(d => d.toLocaleDateString('pt-BR')).join(' e ');
+                    resultado["(-) Desconto Adiantamento salarial"] = {
+                        valor: desconto_adiantamento,
+                        calculo: `${datas.length} adiantamento(s) de R$ ${valor_adiantamento.toFixed(2)}${valor_informado ? '' : ' (40% do salário)'} recebido(s) em ${datasStr}, referente(s) a salário ainda não quitado e já pago(s) antes da rescisão.`
+                    };
+                }
+            }
+
             const total_bruto = verbas["Total Bruto"]?.valor || 0;
             const total_descontos_impostos = impostos["Total de Descontos"]?.valor || 0;
             const desconto_aviso = verbas["Aviso prévio"]?.valor < 0 ? verbas["Aviso prévio"].valor : 0;
-            const liquido = total_bruto + desconto_aviso - total_descontos_impostos;
+            const liquido = total_bruto + desconto_aviso - total_descontos_impostos - desconto_adiantamento;
 
             resultado["Líquido a Receber"] = {
                 valor: liquido,
-                calculo: `Total Bruto (R$ ${total_bruto.toFixed(2)}) - Descontos (R$ ${(total_descontos_impostos + Math.abs(desconto_aviso)).toFixed(2)})`
+                calculo: `Total Bruto (R$ ${total_bruto.toFixed(2)}) - Descontos (R$ ${(total_descontos_impostos + Math.abs(desconto_aviso) + desconto_adiantamento).toFixed(2)})`
             };
 
-            renderRescisaoResult(resultado);
-            saveToHistory('Rescisão', data, resultado);
+            renderRescisaoResult(resultado, fgts);
+            saveToHistory('Rescisão', data, resultado, {
+                fgts_saque: fgts.total_saque,
+                total_com_fgts: liquido + fgts.total_saque,
+            });
         }
 
         function handleSalarioSubmit(event) {
@@ -1243,7 +1550,7 @@
             }
         }
 
-        function renderRescisaoResult(resultado) {
+        function renderRescisaoResult(resultado, fgts) {
             const container = document.getElementById('resultado-rescisao-content');
             document.getElementById('rescisao-placeholder')?.remove();
 
@@ -1298,12 +1605,50 @@
                 </tr>
             </tbody></table></div>`;
 
+            const liquidoRescisao = resultado['Líquido a Receber']?.valor || 0;
             const liquidoHtml = `
                 <div class="alert alert-primary text-center mt-4">
-                    <h3>Líquido a Receber: R$ ${(resultado['Líquido a Receber']?.valor || 0).toFixed(2)}</h3>
+                    <h3>Líquido a Receber: R$ ${liquidoRescisao.toFixed(2)}</h3>
+                    <small>Valor pago pela empresa no termo de rescisão.</small>
                 </div>`;
 
-            container.innerHTML = headerHtml + verbasHtml + descontosHtml + liquidoHtml;
+            let fgtsHtml = '';
+            if (fgts) {
+                fgtsHtml = `<div class="card p-4 mb-3"><table class="table table-striped"><caption>FGTS (depósitos estimados pelo salário atual)</caption><thead class="table-info"><tr><th>Item</th><th class="text-end">Valor (R$)</th></tr></thead><tbody>`;
+                Object.entries(fgts.itens).forEach(([item, data], idx) => {
+                    fgtsHtml += `
+                        <tr data-bs-toggle="collapse" href="#collapse-fgts-${idx}" role="button">
+                            <td><strong>${item} <i class="fas fa-info-circle text-muted"></i></strong></td>
+                            <td class="text-end"><strong>${data.valor.toFixed(2)}</strong></td>
+                        </tr>
+                        <tr class="collapse" id="collapse-fgts-${idx}">
+                            <td colspan="2" class="p-3" style="background-color: var(--info-bg);"><small><strong>Como chegamos neste valor:</strong><br><pre class="mb-0">${data.calculo}</pre></small></td>
+                        </tr>`;
+                });
+                fgtsHtml += `
+                    <tr class="table-light">
+                        <td><strong>FGTS disponível para saque (saldo + multa)</strong></td>
+                        <td class="text-end"><strong>${fgts.total_saque.toFixed(2)}</strong></td>
+                    </tr>`;
+                if (fgts.retido > 0.005) {
+                    fgtsHtml += `
+                    <tr>
+                        <td class="text-muted">Saldo que permanece na conta FGTS</td>
+                        <td class="text-end text-muted">${fgts.retido.toFixed(2)}</td>
+                    </tr>`;
+                }
+                fgtsHtml += `</tbody></table>
+                    <small class="text-muted" style="white-space: pre-line;">${fgts.regra}</small>
+                </div>`;
+
+                fgtsHtml += `
+                <div class="alert alert-success text-center mt-2">
+                    <h3>Total a Receber (Rescisão + FGTS): R$ ${(liquidoRescisao + fgts.total_saque).toFixed(2)}</h3>
+                    <small>Líquido da rescisão (R$ ${liquidoRescisao.toFixed(2)}) + FGTS para saque (R$ ${fgts.total_saque.toFixed(2)})</small>
+                </div>`;
+            }
+
+            container.innerHTML = headerHtml + verbasHtml + descontosHtml + liquidoHtml + fgtsHtml;
         }
 
         function renderSalarioResult(resultado) {
@@ -1325,6 +1670,9 @@
             const salarioLiquido = resultado['Salário Líquido'];
             const sugestaoPj = resultado['Sugestão Salário PJ'];
             const valoresHora = resultado['Valores por Hora'];
+            const fgtsMensal = resultado['FGTS Mensal'];
+            const remuneracaoTotal = resultado['Remuneração Mensal Total'];
+            const fgtsAnual = resultado['FGTS Anual'];
 
             const contentHtml = `
                 <div class="card p-4 mb-3">
@@ -1348,6 +1696,20 @@
                             <td>Salário Líquido a Receber</td>
                             <td class="text-end">R$ ${salarioLiquido.valor.toFixed(2)}</td>
                         </tr>
+                        <tr class="text-success" data-bs-toggle="collapse" href="#collapse-fgts-sal" role="button">
+                            <td>(+) Depósito FGTS (8%, pago pela empresa) <i class="fas fa-info-circle text-muted"></i></td>
+                            <td class="text-end">+ R$ ${fgtsMensal.valor.toFixed(2)}</td>
+                        </tr>
+                        <tr class="collapse" id="collapse-fgts-sal"><td colspan="2" class="p-3" style="background-color: var(--info-bg);"><small><pre>${fgtsMensal.calculo}</pre></small></td></tr>
+                        <tr class="fw-bold">
+                            <td>Remuneração Mensal Total (Líquido + FGTS)</td>
+                            <td class="text-end">R$ ${remuneracaoTotal.valor.toFixed(2)}</td>
+                        </tr>
+                        <tr class="text-muted" data-bs-toggle="collapse" href="#collapse-fgts-anual" role="button">
+                            <td>FGTS acumulado em 12 meses <i class="fas fa-info-circle"></i></td>
+                            <td class="text-end">R$ ${fgtsAnual.valor.toFixed(2)}</td>
+                        </tr>
+                        <tr class="collapse" id="collapse-fgts-anual"><td colspan="2" class="p-3" style="background-color: var(--info-bg);"><small><pre>${fgtsAnual.calculo}</pre></small></td></tr>
                     </table>
                 </div>
 
@@ -1391,7 +1753,7 @@
             //console.log(`[Analytics] Event: ${name}`, params);
         }
 
-        function saveToHistory(type, input, output) {
+        function saveToHistory(type, input, output, extraOutput = {}) {
             const history = JSON.parse(localStorage.getItem('calculadora_historico') || '[]');
             const entry = {
                 id: Date.now(),
@@ -1399,7 +1761,8 @@
                 type: type,
                 input: input,
                 output: {
-                    liquido: output['Líquido a Receber']?.valor || output['Salário Líquido']?.valor || (output.simplificado ? Math.max(output.simplificado.restituicao, output.completo.restituicao) : 0)
+                    liquido: output['Líquido a Receber']?.valor || output['Salário Líquido']?.valor || (output.simplificado ? Math.max(output.simplificado.restituicao, output.completo.restituicao) : 0),
+                    ...extraOutput
                 }
             };
 
@@ -1421,7 +1784,8 @@
 
             const analyticsParams = {
                 calculation_type: type,
-                [valueKey]: entry.output.liquido
+                [valueKey]: entry.output.liquido,
+                ...extraOutput
             };
 
             let fieldIndex = 1;
@@ -1566,6 +1930,15 @@
                 form.querySelectorAll('input[name="cumprira_aviso"]').forEach(r => {
                     if (r.checked) r.dispatchEvent(new Event('change'));
                 });
+                ['fgts_movimentado', 'saque_aniversario', 'recebe_adiantamento'].forEach(name => {
+                    const cb = form.querySelector(`[name="${name}"]`);
+                    cb.checked = !!entry.input[name];
+                });
+                form.querySelector('#fgts_movimentado').dispatchEvent(new Event('change'));
+                form.querySelector('#saldo_fgts').value = entry.input.saldo_fgts || '';
+                form.querySelector('#recebe_adiantamento').dispatchEvent(new Event('change'));
+                form.querySelector('#dia_adiantamento').value = entry.input.dia_adiantamento || '';
+                form.querySelector('#valor_adiantamento').value = entry.input.valor_adiantamento || '';
 
                 // Disparar cálculo
                 form.dispatchEvent(new Event('submit'));
